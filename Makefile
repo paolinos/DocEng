@@ -1,7 +1,26 @@
-.PHONY: help build build-mac build-mac-arm build-mac-x64 build-win build-linux test run dev typecheck clean
+.PHONY: help build build-mac build-mac-arm build-mac-x64 build-win build-linux test run typecheck clean
 
 help:
-	@echo "Available targets:\n\n  build           - Build the application for the current platform.\n  build-mac       - Build a macOS universal binary (x86_64 + aarch64).\n  build-mac-arm   - Build a macOS arm64 binary.\n  build-mac-x64   - Build a macOS x86_64 binary.\n  build-win       - Build a Windows x64 binary.\n  build-linux     - Build a Debian x64 binary.\n  test            - Run frontend and Tauri test suites.\n  run             - Run the Tauri development server.\n  dev             - Run the Vite frontend dev server only.\n  typecheck       - Type‑check the frontend.\n  clean           - Clean build artifacts.\n  help            - Show this help message.\n\nUse 'make <target>' to run a specific target."
+	@echo "DocEng — available targets:"
+	@echo ""
+	@echo "Development:"
+	@echo "  run           Run the application with the Tauri dev server (starts Vite too)"
+	@echo "  test          Run the frontend (jest) and Rust (cargo test) suites"
+	@echo "  typecheck     Type-check the frontend"
+	@echo ""
+	@echo "Build (release bundles, unsigned by default):"
+	@echo "  build         Build for the current host platform"
+	@echo "  build-mac     Build a macOS universal binary (x86_64 + arm64; run on macOS)"
+	@echo "  build-mac-arm Build a macOS arm64 binary"
+	@echo "  build-mac-x64 Build a macOS x86_64 binary"
+	@echo "  build-win     Build a Windows x64 installer (run on Windows)"
+	@echo "  build-linux   Build a Debian x64 package (run on Linux)"
+	@echo ""
+	@echo "Utilities:"
+	@echo "  clean         Remove build artifacts (dist/ and src-tauri/target/)"
+	@echo "  help          Show this help message"
+	@echo ""
+	@echo "Use 'make <target>' to run a specific target."
 
 NPM := npm
 
