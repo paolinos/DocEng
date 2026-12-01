@@ -38,9 +38,13 @@ import {
   insertTab,
 } from "@codemirror/commands";
 import { markdown } from "@codemirror/lang-markdown";
-import { yaml } from "@codemirror/lang-yaml";
 import { languages } from "@codemirror/language-data";
-import { docEngHighlightStyle, docEngTheme } from "../../lib/editorTheme";
+import {
+  docEngHighlightStyle,
+  docEngTheme,
+  yamlHighlightStyle,
+  yamlSupport,
+} from "../../lib/editorTheme";
 import type { SearchMatch } from "../../lib/search";
 import { basename } from "../../lib/utils";
 import type { DocumentKind } from "../../types";
@@ -128,7 +132,9 @@ function languageDescriptionFor(
   language: string | null,
   path: string | null,
 ): LanguageDescription | null {
-  if (kind !== "code" || language === null) return null;
+  if (kind !== "code" || language === null || isDedicatedYaml(kind, language)) {
+    return null;
+  }
 
   return (
     (path === null
@@ -136,6 +142,18 @@ function languageDescriptionFor(
       : LanguageDescription.matchFilename(languages, basename(path))) ??
     LanguageDescription.matchLanguageName(languages, language, true)
   );
+}
+
+/**
+ * YAML documents use the eagerly imported `@codemirror/lang-yaml` parser
+ * instead of the lazily loaded language-data grammar, so they must not go
+ * through the load-on-demand path below.
+ */
+function isDedicatedYaml(
+  kind: DocumentKind,
+  language: string | null,
+): boolean {
+  return kind === "code" && language === "YAML";
 }
 
 function languageExtensionFor(
@@ -147,8 +165,10 @@ function languageExtensionFor(
     return markdown({ codeLanguages: languages });
   }
 
-  if (kind === "code" && language === "YAML") {
-    return yaml();
+  if (isDedicatedYaml(kind, language)) {
+    // The parser and the scoped highlight style must share the same
+    // Language instance, hence the `yamlSupport` singleton.
+    return [yamlSupport, syntaxHighlighting(yamlHighlightStyle)];
   }
 
   const description = languageDescriptionFor(kind, language, path);
@@ -275,11 +295,35 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
       const view = viewRef.current;
       if (!view) return;
 
-      const extension = languageExtensionFor(kind, language, path);
+      const applyLanguage = () => {
+        view.dispatch({
+          effects: languageCompartment.current.reconfigure(
+            languageExtensionFor(kind, language, path),
+          ),
+        });
+      };
 
-      view.dispatch({
-        effects: languageCompartment.current.reconfigure(extension),
-      });
+      applyLanguage();
+
+      // language-data grammars are lazy: `support` stays unset until
+      // `load()` resolves, so kick off the import and reconfigure once the
+      // chunk arrives. The dedicated YAML branch has no description.
+      const description = languageDescriptionFor(kind, language, path);
+      if (!description || description.support) return;
+
+      let cancelled = false;
+      description
+        .load()
+        .then(() => {
+          if (!cancelled) applyLanguage();
+        })
+        .catch(() => {
+          // A failed grammar chunk leaves the document styled as plain text.
+        });
+
+      return () => {
+        cancelled = true;
+      };
     }, [kind, language, path]);
 
     useEffect(() => {

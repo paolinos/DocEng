@@ -1,3 +1,4 @@
+import { yaml } from "@codemirror/lang-yaml";
 import { HighlightStyle } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
@@ -87,7 +88,9 @@ export const docEngTheme = EditorView.theme(
 
 /**
  * Syntax colors for Markdown and the code languages loaded on demand by
- * `@codemirror/language-data`.
+ * `@codemirror/language-data`. YAML values (which share the `tags.content`
+ * tag with Markdown paragraphs) are handled separately by
+ * `yamlHighlightStyle`.
  */
 export const docEngHighlightStyle = HighlightStyle.define([
   {
@@ -242,4 +245,31 @@ export const docEngHighlightStyle = HighlightStyle.define([
     color: "#ff7a90",
     textDecoration: "underline wavy",
   },
+  {
+    // YAML mapping keys. Must stay after the generic variableName /
+    // propertyName rule: within one HighlightStyle, later rules win. Other
+    // bundled grammars tag property names as plain `propertyName`, so this
+    // only recolors YAML keys.
+    tag: tags.definition(tags.propertyName),
+    color: "#f07178",
+  },
 ]);
+
+/**
+ * Single shared YAML language instance. `HighlightStyle` scopes are matched
+ * against the exact `Language` that produced the syntax tree, so the parser
+ * installed in the editor and `yamlHighlightStyle` below must come from the
+ * same `yaml()` call.
+ */
+export const yamlSupport = yaml();
+
+/**
+ * YAML-only syntax colors. `@lezer/yaml` tags every unquoted scalar (strings,
+ * numbers, booleans, null, block literals) as `tags.content`, and the Markdown
+ * grammar uses the same tag for paragraphs. Scoping the rule to the YAML
+ * language colors YAML values without touching Markdown body text.
+ */
+export const yamlHighlightStyle = HighlightStyle.define(
+  [{ tag: tags.content, color: "#a5e075" }],
+  { scope: yamlSupport.language },
+);
