@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { parseTableBlock } from "../../lib/markdown";
+import type { TableAlignment } from "../../lib/markdown";
 import { C4Diagram } from "../diagram/C4Diagram";
 import { MermaidDiagram } from "../diagram/MermaidDiagram";
 
@@ -72,6 +74,10 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
 interface ListGroup {
   ordered: boolean;
   items: string[];
+}
+
+function alignmentClass(alignment: TableAlignment | null): string | undefined {
+  return alignment ? `markdown-preview__cell--${alignment}` : undefined;
 }
 
 function renderBlocks(source: string): ReactNode[] {
@@ -221,6 +227,46 @@ function renderBlocks(source: string): ReactNode[] {
       list ??= { ordered: isOrdered, items: [] };
       list.items.push(item);
       index += 1;
+      continue;
+    }
+
+    const table = parseTableBlock(lines, index);
+    if (table) {
+      flushAll();
+      const key = `table-${blocks.length}`;
+      blocks.push(
+        <div className="markdown-preview__table" key={key}>
+          <table>
+            <thead>
+              <tr>
+                {table.header.map((cell, cellIndex) => (
+                  <th
+                    className={alignmentClass(table.alignments[cellIndex])}
+                    key={`th-${cellIndex}`}
+                  >
+                    {renderInline(cell, `${key}-th-${cellIndex}`)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {table.rows.map((row, rowIndex) => (
+                <tr key={`tr-${rowIndex}`}>
+                  {row.map((cell, cellIndex) => (
+                    <td
+                      className={alignmentClass(table.alignments[cellIndex])}
+                      key={`td-${cellIndex}`}
+                    >
+                      {renderInline(cell, `${key}-td-${rowIndex}-${cellIndex}`)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
+      index = table.nextIndex;
       continue;
     }
 
