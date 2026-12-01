@@ -289,7 +289,19 @@ mod tests {
 
         let new_file = dir.path().join("draft.md");
         let allowed = policy.allow(&new_file).expect("new file should be allowed");
-        assert_eq!(allowed, new_file);
+
+        // allow() canonicalizes through the parent, so compare against the
+        // same shape the policy returns. Raw temp paths differ on systems
+        // where the temp dir is reached through a symlink (macOS resolves
+        // /var/folders under /private/var).
+        let expected = new_file
+            .parent()
+            .expect("parent")
+            .canonicalize()
+            .expect("canonical parent")
+            .join("draft.md");
+
+        assert_eq!(allowed, expected);
     }
 
     #[test]
