@@ -42,9 +42,14 @@ import { languages } from "@codemirror/language-data";
 import {
   docEngHighlightStyle,
   docEngTheme,
+  likec4HighlightStyle,
   yamlHighlightStyle,
   yamlSupport,
 } from "../../lib/editorTheme";
+import {
+  likec4Description,
+  likec4Support,
+} from "../../lib/likec4Language";
 import type { SearchMatch } from "../../lib/search";
 import { basename } from "../../lib/utils";
 import type { DocumentKind } from "../../types";
@@ -162,7 +167,16 @@ function languageExtensionFor(
   path: string | null,
 ): Extension {
   if (kind === "markdown") {
-    return markdown({ codeLanguages: languages });
+    // `likec4Description` is prepended so ```c4 / ```likec4 fences are colored
+    // by the local grammar; `@codemirror/language-data` has no LikeC4 entry.
+    return markdown({ codeLanguages: [likec4Description, ...languages] });
+  }
+
+  if (kind === "likec4") {
+    // LikeC4 has no published grammar, so `likec4Language.ts` ships a stream
+    // tokenizer. It is eager, like YAML, and must not go through the
+    // load-on-demand path below.
+    return likec4Support;
   }
 
   if (isDedicatedYaml(kind, language)) {
@@ -249,6 +263,9 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
           bracketMatching(),
           highlightActiveLine(),
           syntaxHighlighting(docEngHighlightStyle),
+          // Scoped to LikeC4, so it is inert for every other document, but it
+          // has to be installed globally to reach Markdown fences as well.
+          syntaxHighlighting(likec4HighlightStyle),
           EditorView.lineWrapping,
           searchMatchField,
           // CodeMirror's defaultKeymap deliberately leaves Tab unbound, which
@@ -307,7 +324,8 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
 
       // language-data grammars are lazy: `support` stays unset until
       // `load()` resolves, so kick off the import and reconfigure once the
-      // chunk arrives. The dedicated YAML branch has no description.
+      // chunk arrives. The dedicated Markdown, LikeC4 and YAML branches have no
+      // description.
       const description = languageDescriptionFor(kind, language, path);
       if (!description || description.support) return;
 

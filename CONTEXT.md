@@ -104,6 +104,11 @@ Use `store.getState()` for reads inside actions and the selector hooks for React
 - CodeMirror 6 with a custom dark theme (`src/lib/editorTheme.ts`).
 - Markdown files get full Markdown parsing + highlighted fenced code blocks.
 - Code files are classified by extension or filename (see `src/types.ts`) and colored by language.
+- LikeC4 files (`.c4` / `.likec4`) have no published grammar, so a streaming
+  tokenizer ships with the app: `src/lib/likec4Grammar.ts` (pure tag names) and
+  `src/lib/likec4Language.ts` (`StreamLanguage` + `LanguageDescription`). It is
+  used for standalone documents and for `c4`/`likec4` fences inside Markdown, and
+  its word lists follow LikeC4's own Langium grammar.
 - Images (`png`, `jpg`, `jpeg`, `webp`) are preview-only as base64 data URLs.
 
 ## Supported preview formats
@@ -183,5 +188,10 @@ make test
 - Toasts are pushed through `toastStore` (`push(message, kind, duration?)`).
 - When adding a new keyboard shortcut, update both `useKeyboardShortcuts.ts` and the menu bar label in `MenuBar.tsx` so they stay in sync.
 - Session persistence is automatic; be careful about serializable state and avoid storing large transient data in stores.
-- `npm test` currently has a pre-existing `ts-jest` resolution issue in this environment; rely on `npm run typecheck` and `cargo test` for verification.
+- `npm test` runs the frontend jest suite (`src/__tests__/*.test.ts`); keep new
+  helpers testable without a DOM. `npm run typecheck` and `cargo test` are the
+  other gates.
+- `vite build` needs the `@rolldown/binding-*` package for the current platform.
+  A `node_modules` installed on another OS makes it fail with "Cannot find native
+  binding"; that is environmental, not a code error.
 - LikeC4's layout layer imports `node:events`. The Vite build aliases `node:events` to the `events` package so it works in the browser. Do not remove `events` from dependencies or the alias in `vite.config.ts` without checking that the production build still runs.

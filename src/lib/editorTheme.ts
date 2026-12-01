@@ -2,6 +2,7 @@ import { yaml } from "@codemirror/lang-yaml";
 import { HighlightStyle } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
+import { likec4Support } from "./likec4Language";
 
 const MONOSPACE_FONT =
   'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace';
@@ -272,4 +273,22 @@ export const yamlSupport = yaml();
 export const yamlHighlightStyle = HighlightStyle.define(
   [{ tag: tags.content, color: "#a5e075" }],
   { scope: yamlSupport.language },
+);
+
+/**
+ * LikeC4-only syntax colors. The stream tokenizer emits standard tags, so the
+ * shared `docEngHighlightStyle` already covers keywords, element kinds,
+ * properties, strings, comments, arrows and numbers. Only the tags the DSL uses
+ * that the generic palette leaves unstyled are listed here, and the style is
+ * scoped to LikeC4 so it cannot affect other languages.
+ */
+export const likec4HighlightStyle = HighlightStyle.define(
+  [
+    {
+      // Hex colors in `style` blocks, e.g. `color #ff0099`.
+      tag: tags.color,
+      color: "#f78c6c",
+    },
+  ],
+  { scope: likec4Support.language },
 );
