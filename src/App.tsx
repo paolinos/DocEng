@@ -9,6 +9,7 @@ import {
   Toaster,
 } from "./components/ui";
 import { useAppActions } from "./hooks/useAppActions";
+import { useFileDrop } from "./hooks/useFileDrop";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { useSessionPersistence } from "./hooks/useSessionPersistence";
 import { useSessionRestore } from "./hooks/useSessionRestore";
@@ -21,6 +22,7 @@ function App() {
   const ready = useSessionRestore();
   useKeyboardShortcuts(actions, ready);
   useSessionPersistence(ready);
+  useFileDrop(actions);
 
   const sidebarWidth = useUiStore((state) => state.sidebarWidth);
   const sidebarCollapsed = useUiStore((state) => state.sidebarCollapsed);

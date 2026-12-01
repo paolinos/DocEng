@@ -18,6 +18,7 @@ import {
 } from "../types";
 import { errorMessage, fileSystem, isAppError } from "../lib/fs";
 import type { SearchHit } from "../lib/fs";
+import { planEditorDrop, planExplorerDrop } from "../lib/drops";
 import { parseProjectFile, serializeProject } from "../lib/projectFile";
 import { findMatches } from "../lib/search";
 import { basename } from "../lib/utils";
@@ -43,6 +44,8 @@ export interface AppActions {
   addFile: () => Promise<void>;
   addFolder: () => Promise<void>;
   removeRoot: (rootId: string) => Promise<void>;
+  addDroppedPaths: (paths: string[]) => Promise<void>;
+  openDroppedFiles: (paths: string[]) => Promise<void>;
   renamePath: (path: string, newName: string, isFolder: boolean) => Promise<void>;
   trashPath: (path: string, isFolder: boolean) => Promise<void>;
   createFile: (parentPath: string, name: string) => Promise<void>;
@@ -665,6 +668,70 @@ export function useAppActions(): AppActions {
           await actionsOpenFile(roots[roots.length - 1].path);
         } catch (error) {
           reportError(error);
+        }
+      },
+
+      addDroppedPaths: async (paths) => {
+        const currentRoots = useProjectStore.getState().project.roots;
+        const plan = await planExplorerDrop(
+          paths,
+          currentRoots.map((root) => root.path),
+          (path) => fileSystem.authorizeNewFile(path),
+        );
+
+        for (const duplicate of plan.duplicates) {
+          push(
+            `"${basename(duplicate)}" is already part of the workspace.`,
+            "info",
+          );
+        }
+        for (const error of plan.errors) {
+          reportError(error);
+        }
+
+        if (plan.roots.length === 0) return;
+
+        try {
+          // One replacement for the whole allowlist; also canonicalizes the
+          // folder paths and revokes the exact-file probes that dedupe skipped.
+          const roots = await authorizeRoots([
+            ...currentRoots,
+            ...plan.roots.map((draft) => createRoot(draft.path, draft.type)),
+          ]);
+
+          useProjectStore.getState().setRoots(roots);
+          push(
+            plan.roots.length === 1
+              ? `Added "${basename(plan.roots[0].path)}" to the project.`
+              : `Added ${plan.roots.length} items to the project.`,
+            "success",
+          );
+
+          // Same convenience as the Add File action: dropped files open too.
+          for (const filePath of plan.filesToOpen) {
+            await actionsOpenFile(filePath);
+          }
+        } catch (error) {
+          reportError(error);
+        }
+      },
+
+      openDroppedFiles: async (paths) => {
+        // Authorizes the exact file in the Rust policy (least privilege)
+        // without touching the project roots: a drop on the editor means
+        // "load it", not "add it to the project". Folders are intentionally
+        // ignored on the editor panel; they belong to the Explorer.
+        const plan = await planEditorDrop(
+          paths,
+          (path) => fileSystem.authorizeNewFile(path),
+        );
+
+        for (const error of plan.errors) {
+          reportError(error);
+        }
+
+        for (const filePath of plan.filesToOpen) {
+          await actionsOpenFile(filePath);
         }
       },
 

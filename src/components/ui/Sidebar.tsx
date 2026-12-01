@@ -20,12 +20,13 @@ export function Sidebar({ actions }: SidebarProps) {
   const projectFilePath = useProjectStore((state) => state.projectFilePath);
   const projectDirty = useProjectStore((state) => state.dirty);
   const sidebarCollapsed = useUiStore((state) => state.sidebarCollapsed);
+  const dropActive = useUiStore((state) => state.dropZone === "sidebar");
 
   const roots = project.roots;
 
   return (
     <aside
-      className="sidebar"
+      className={dropActive ? "sidebar sidebar--drop-active" : "sidebar"}
       aria-label="Project explorer"
       aria-hidden={sidebarCollapsed}
       inert={sidebarCollapsed}

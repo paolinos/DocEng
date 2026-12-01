@@ -56,6 +56,8 @@ export function EditorPane({ actions }: EditorPaneProps) {
   const sidebarCollapsed = useUiStore((state) => state.sidebarCollapsed);
   const viewMode = useUiStore((state) => state.viewMode);
   const setViewMode = useUiStore((state) => state.setViewMode);
+  const dropActive = useUiStore((state) => state.dropZone === "editor");
+  const editorClass = dropActive ? "editor editor--drop-active" : "editor";
   const editorRef = useRef<CodeEditorHandle>(null);
 
   const findOpen = useSearchStore((state) => state.findOpen);
@@ -169,7 +171,7 @@ export function EditorPane({ actions }: EditorPaneProps) {
 
   if (projectSearchActive) {
     return (
-      <main className="editor" aria-label="Editor">
+      <main className={editorClass} aria-label="Editor">
         <DocumentTabs actions={actions} />
         <SearchPanel actions={actions} />
       </main>
@@ -177,7 +179,7 @@ export function EditorPane({ actions }: EditorPaneProps) {
   }
 
   return (
-    <main className="editor" aria-label="Editor">
+    <main className={editorClass} aria-label="Editor">
       <DocumentTabs actions={actions} />
 
       <header className="editor__header">

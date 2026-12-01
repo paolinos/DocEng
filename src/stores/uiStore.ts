@@ -11,10 +11,13 @@ interface UiState {
   sidebarWidth: number;
   sidebarCollapsed: boolean;
   viewMode: ViewMode;
+  /** Panel currently hovered by a native OS file drag; never persisted. */
+  dropZone: "sidebar" | "editor" | null;
   setSidebarWidth: (width: number) => void;
   setSidebarCollapsed: (collapsed: boolean) => void;
   toggleSidebar: () => void;
   setViewMode: (mode: ViewMode) => void;
+  setDropZone: (zone: "sidebar" | "editor" | null) => void;
   resetLayout: () => void;
 }
 
@@ -24,6 +27,7 @@ export const useUiStore = create<UiState>()(
       sidebarWidth: SIDEBAR_DEFAULT,
       sidebarCollapsed: false,
       viewMode: "split",
+      dropZone: null,
 
       setSidebarWidth: (width) =>
         set({ sidebarWidth: clamp(width, SIDEBAR_MIN, SIDEBAR_MAX) }),
@@ -34,6 +38,8 @@ export const useUiStore = create<UiState>()(
         set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
 
       setViewMode: (viewMode) => set({ viewMode }),
+
+      setDropZone: (dropZone) => set({ dropZone }),
 
       resetLayout: () =>
         set({
