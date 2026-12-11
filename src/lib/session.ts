@@ -32,6 +32,7 @@ export interface SessionDocumentSnapshot {
   size: number;
   modifiedMs: number | null;
   detached?: boolean;
+  pinned?: boolean;
 }
 
 export interface SessionSnapshot {
@@ -56,6 +57,7 @@ export function documentToSnapshot(doc: OpenDocument): SessionDocumentSnapshot {
     size: doc.size,
     modifiedMs: doc.modifiedMs,
     ...(doc.detached ? { detached: true } : {}),
+    ...(doc.pinned ? { pinned: true } : {}),
   };
 }
 
@@ -143,6 +145,9 @@ function parseDocument(value: unknown): SessionDocumentSnapshot | null {
   if (value.detached !== undefined && typeof value.detached !== "boolean") {
     return null;
   }
+  if (value.pinned !== undefined && typeof value.pinned !== "boolean") {
+    return null;
+  }
 
   return {
     id: value.id,
@@ -154,6 +159,7 @@ function parseDocument(value: unknown): SessionDocumentSnapshot | null {
     size: value.size,
     modifiedMs: value.modifiedMs,
     detached: value.detached,
+    pinned: value.pinned,
   };
 }
 

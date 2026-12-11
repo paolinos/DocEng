@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import type { KeyboardEvent, MouseEvent } from "react";
 import {
   File,
@@ -5,8 +6,10 @@ import {
   FileText,
   Image as ImageIcon,
   Network,
+  Pin,
   Plus,
   Search,
+  SquareX,
   X,
 } from "lucide-react";
 import type { AppActions } from "../../hooks/useAppActions";
@@ -48,13 +51,44 @@ interface DocumentTabsProps {
   actions: AppActions;
 }
 
+const TAB_MENU_WIDTH = 196;
+const TAB_MENU_HEIGHT = 128;
+
+interface TabMenu {
+  id: string;
+  x: number;
+  y: number;
+}
+
 export function DocumentTabs({ actions }: DocumentTabsProps) {
   const documents = useDocumentStore((state) => state.documents);
   const activeId = useDocumentStore((state) => state.activeId);
   const searchOpen = useSearchStore((state) => state.projectSearchOpen);
   const searchActive = useSearchStore((state) => state.projectSearchActive);
+  const [menu, setMenu] = useState<TabMenu | null>(null);
+
+  useEffect(() => {
+    if (!menu) return;
+
+    const onWindowKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") setMenu(null);
+    };
+    window.addEventListener("keydown", onWindowKeyDown);
+
+    return () => window.removeEventListener("keydown", onWindowKeyDown);
+  }, [menu]);
 
   if (documents.length === 0 && !searchOpen) return null;
+
+  const menuDoc = menu
+    ? (documents.find((doc) => doc.id === menu.id) ?? null)
+    : null;
+  const closableOthers = menuDoc
+    ? documents.filter(
+        (doc) =>
+          doc.id !== menuDoc.id && !doc.pinned && !isDocumentDirty(doc),
+      ).length
+    : 0;
 
   async function closeTab(id: string) {
     const index = documents.findIndex((doc) => doc.id === id);
@@ -133,15 +167,33 @@ export function DocumentTabs({ actions }: DocumentTabsProps) {
               key={doc.id}
               role="tab"
               aria-selected={isActive}
+              aria-label={doc.pinned ? `${doc.name} (pinned)` : doc.name}
               tabIndex={isActive ? 0 : -1}
               className={
-                isActive ? "editor-tab editor-tab--active" : "editor-tab"
+                isActive
+                  ? doc.pinned
+                    ? "editor-tab editor-tab--active editor-tab--pinned"
+                    : "editor-tab editor-tab--active"
+                  : doc.pinned
+                    ? "editor-tab editor-tab--pinned"
+                    : "editor-tab"
               }
               title={doc.path ?? doc.name}
               onClick={() => actions.activateFile(doc.id)}
               onAuxClick={(event) => onTabAuxClick(event, doc.id)}
+              onContextMenu={(event) => {
+                event.preventDefault();
+                setMenu({ id: doc.id, x: event.clientX, y: event.clientY });
+              }}
               onKeyDown={(event) => onTabKeyDown(event, doc.id)}
             >
+              {doc.pinned ? (
+                <Pin
+                  size={11}
+                  className="editor-tab__pin"
+                  aria-label="Pinned tab"
+                />
+              ) : null}
               <Icon
                 size={13}
                 className={`editor-tab__icon editor-tab__icon--${iconClassForKind(doc.kind)}`}
@@ -229,6 +281,73 @@ export function DocumentTabs({ actions }: DocumentTabsProps) {
       >
         <Plus size={14} />
       </button>
+
+      {menu && menuDoc ? (
+        <>
+          <button
+            type="button"
+            className="tree-menu-dismiss"
+            aria-label="Close tab actions"
+            onClick={() => setMenu(null)}
+          />
+          <div
+            className="tree-context-menu tab-context-menu"
+            role="menu"
+            aria-label={`Actions for ${menuDoc.name}`}
+            style={{
+              left: Math.min(menu.x, window.innerWidth - TAB_MENU_WIDTH - 8),
+              top: Math.min(menu.y, window.innerHeight - TAB_MENU_HEIGHT - 8),
+            }}
+          >
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setMenu(null);
+                actions.togglePinTab(menuDoc.id);
+              }}
+            >
+              <Pin size={14} />
+              {menuDoc.pinned ? "Unpin tab" : "Pin tab"}
+            </button>
+            <div className="tree-context-menu__separator" role="separator" />
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setMenu(null);
+                void closeTab(menuDoc.id);
+              }}
+            >
+              <X size={14} />
+              Close
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              disabled={closableOthers === 0}
+              title={
+                closableOthers === 0
+                  ? "No other closable tabs (pinned and unsaved tabs stay open)"
+                  : undefined
+              }
+              onClick={() => {
+                const targetId = menuDoc.id;
+                setMenu(null);
+                actions.closeOtherFiles(targetId);
+                window.requestAnimationFrame(() => {
+                  document
+                    .getElementById(`editor-tab-${targetId}`)
+                    ?.focus();
+                });
+              }}
+            >
+              <SquareX size={14} />
+              Close others
+            </button>
+          </div>
+        </>
+      ) : null}
     </div>
   );
 }

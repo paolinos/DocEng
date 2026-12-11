@@ -42,7 +42,9 @@ interface DocumentState {
   detachDocumentsUnderPath: (path: string, isFolder: boolean) => void;
   markSaved: (metadata: DocumentSaveMetadata) => void;
   closeDocument: (id: string) => void;
+  closeDocuments: (ids: string[]) => void;
   closeAllDocuments: () => void;
+  toggleDocumentPinned: (id: string) => void;
 }
 
 export const useDocumentStore = create<DocumentState>((set) => ({
@@ -53,6 +55,8 @@ export const useDocumentStore = create<DocumentState>((set) => ({
     const id = createId("doc");
 
     set((state) => ({
+      // New tabs are unpinned, so appending keeps the invariant that
+      // pinned tabs sort first.
       documents: [...state.documents, { ...doc, id }],
       activeId: activate ? id : (state.activeId ?? id),
     }));
@@ -211,7 +215,41 @@ export const useDocumentStore = create<DocumentState>((set) => ({
       return { documents, activeId };
     }),
 
+  closeDocuments: (ids) =>
+    set((state) => {
+      const closing = new Set(ids);
+      const documents = state.documents.filter(
+        (doc) => !closing.has(doc.id),
+      );
+      if (documents.length === state.documents.length) return state;
+
+      let activeId = state.activeId;
+      if (activeId && closing.has(activeId)) {
+        // Pinned tabs sort first, so the fallback prefers a surviving tab.
+        activeId = documents[0]?.id ?? null;
+      }
+
+      return { documents, activeId };
+    }),
+
   closeAllDocuments: () => set({ documents: [], activeId: null }),
+
+  toggleDocumentPinned: (id) =>
+    set((state) => {
+      const target = state.documents.find((doc) => doc.id === id);
+      if (!target) return state;
+
+      const updated = state.documents.map((doc) =>
+        doc.id === id ? { ...doc, pinned: !target.pinned } : doc,
+      );
+
+      // Pinned tabs always sort first, keeping the relative order within
+      // each group stable.
+      const pinned = updated.filter((doc) => doc.pinned);
+      const unpinned = updated.filter((doc) => !doc.pinned);
+
+      return { documents: [...pinned, ...unpinned] };
+    }),
 }));
 
 export const selectActiveDocument = (

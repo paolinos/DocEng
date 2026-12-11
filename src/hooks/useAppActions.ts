@@ -55,6 +55,8 @@ export interface AppActions {
   saveFile: () => Promise<void>;
   closeFile: (id?: string) => Promise<void>;
   closeAllFiles: () => Promise<void>;
+  closeOtherFiles: (id: string) => void;
+  togglePinTab: (id: string) => void;
   activateFile: (id: string) => void;
   cycleTab: (direction: 1 | -1) => void;
   toggleSidebar: () => void;
@@ -194,6 +196,12 @@ async function defaultProjectSavePath(
   } catch {
     return fileName;
   }
+}
+
+function keptOpenSuffix(kept: number): string {
+  if (kept <= 0) return "";
+
+  return ` ${kept} pinned or unsaved tab${kept === 1 ? "" : "s"} kept open.`;
 }
 
 function selectedEditorText(): string {
@@ -1031,33 +1039,72 @@ export function useAppActions(): AppActions {
       },
 
       closeAllFiles: async () => {
-        const dirtyDocuments = selectDirtyDocuments(useDocumentStore.getState());
-        if (dirtyDocuments.length === 0) {
-          if (useDocumentStore.getState().documents.length === 0) return;
-          useDocumentStore.getState().closeAllDocuments();
-          push("All files closed.", "info");
+        const state = useDocumentStore.getState();
+        if (state.documents.length === 0) return;
+
+        // Pinned and unsaved tabs survive Close All. Nothing is discarded,
+        // so no confirmation prompt is needed.
+        const closable = state.documents.filter(
+          (doc) => !doc.pinned && !isDocumentDirty(doc),
+        );
+
+        if (closable.length === 0) {
+          push("All open tabs are pinned or have unsaved changes.", "info");
           return;
         }
 
-        const detail =
-          dirtyDocuments.length === 1
-            ? `“${dirtyDocuments[0].name}” has unsaved changes.`
-            : `${dirtyDocuments.length} open files have unsaved changes.`;
+        useDocumentStore
+          .getState()
+          .closeDocuments(closable.map((doc) => doc.id));
+        push(
+          `Closed ${closable.length} file${closable.length === 1 ? "" : "s"}.${keptOpenSuffix(state.documents.length - closable.length)}`,
+          "info",
+        );
+      },
 
-        if (
-          !(await useConfirmStore.getState().requestConfirm({
-            title: "Close all tabs?",
-            message: "Closing all tabs will discard the unsaved changes.",
-            detail,
-            confirmLabel: "Yes, discard",
-            cancelLabel: "No",
-          }))
-        ) {
+      closeOtherFiles: (id) => {
+        const state = useDocumentStore.getState();
+        const target = state.documents.find((doc) => doc.id === id);
+        if (!target) return;
+
+        // Same protection as Close All: pinned and unsaved tabs stay open,
+        // and the clicked tab itself is never closed.
+        const closable = state.documents.filter(
+          (doc) => doc.id !== id && !doc.pinned && !isDocumentDirty(doc),
+        );
+        const kept = state.documents.length - closable.length - 1;
+
+        if (closable.length === 0) {
+          push(
+            kept > 0
+              ? `Nothing else to close.${keptOpenSuffix(kept)}`
+              : "No other tabs to close.",
+            "info",
+          );
           return;
         }
 
-        useDocumentStore.getState().closeAllDocuments();
-        push("All files closed.", "info");
+        useDocumentStore
+          .getState()
+          .closeDocuments(closable.map((doc) => doc.id));
+        useDocumentStore.getState().activateDocument(id);
+        push(
+          `Closed ${closable.length} file${closable.length === 1 ? "" : "s"}.${keptOpenSuffix(kept)}`,
+          "info",
+        );
+      },
+
+      togglePinTab: (id) => {
+        const doc = useDocumentStore
+          .getState()
+          .documents.find((item) => item.id === id);
+        if (!doc) return;
+
+        useDocumentStore.getState().toggleDocumentPinned(id);
+        push(
+          doc.pinned ? `Unpinned "${doc.name}".` : `Pinned "${doc.name}".`,
+          "info",
+        );
       },
 
       activateFile: (id) => {

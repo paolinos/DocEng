@@ -27,6 +27,7 @@ import {
   selectActiveDocument,
   useDocumentStore,
 } from "../../stores/documentStore";
+import { isDocumentDirty } from "../../types";
 import {
   selectCanSaveProject,
   useProjectStore,
@@ -82,6 +83,14 @@ export function MenuBar({ actions }: MenuBarProps) {
   const projectName = useProjectStore((state) => state.project.name);
   const doc = useDocumentStore(selectActiveDocument);
   const tabCount = useDocumentStore((state) => state.documents.length);
+  // Pinned and unsaved tabs survive Close All, so the menu entry can be
+  // disabled even while tabs are open.
+  const closableCount = useDocumentStore(
+    (state) =>
+      state.documents.filter(
+        (doc) => !doc.pinned && !isDocumentDirty(doc),
+      ).length,
+  );
   const hasDocument = doc !== null;
   const findOpen = useSearchStore((state) => state.findOpen);
   const canFind = doc !== null && doc.kind !== "image";
@@ -172,7 +181,7 @@ export function MenuBar({ actions }: MenuBarProps) {
           id: "close-all-files",
           label: "Close All Tabs",
           icon: X,
-          disabled: tabCount === 0,
+          disabled: closableCount === 0,
           action: actions.closeAllFiles,
         },
       ],

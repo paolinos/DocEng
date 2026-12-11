@@ -43,6 +43,7 @@ export interface OpenDocument {
   size: number;
   modifiedMs: number | null;
   detached?: boolean;
+  pinned?: boolean;
 }
 
 export type OpenDocumentInput = Omit<OpenDocument, "id">;
