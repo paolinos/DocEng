@@ -530,6 +530,8 @@ body.is-resizing .sidebar {
   font-size: 12.5px;
   text-align: left;
   cursor: pointer;
+  user-select: none;
+  touch-action: none;
 }
 
 .tree__remove {
@@ -573,6 +575,47 @@ body.is-resizing .sidebar {
 .tree__row--active:hover {
   background: var(--accent-soft);
   color: var(--text);
+}
+
+.tree__row--selected,
+.tree__row--selected:hover {
+  box-shadow: inset 2px 0 0 var(--accent);
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.tree__row--cut {
+  opacity: 0.45;
+}
+
+.tree__row--drop-target,
+.tree__row--drop-target:hover {
+  background: var(--accent-soft);
+  outline: 1px dashed var(--accent);
+  outline-offset: -1px;
+  color: var(--text);
+}
+
+.tree-drag-ghost {
+  position: fixed;
+  z-index: 190;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.tree-drag-ghost__mode {
+  color: var(--accent);
+  font-size: 10px;
+  text-transform: uppercase;
 }
 
 .tree-menu-dismiss {

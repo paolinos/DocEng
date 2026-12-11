@@ -17,7 +17,7 @@ import {
   isDocumentDirty,
 } from "../types";
 import { errorMessage, fileSystem, isAppError } from "../lib/fs";
-import type { SearchHit } from "../lib/fs";
+import type { EntryCollision, SearchHit } from "../lib/fs";
 import { planEditorDrop, planExplorerDrop } from "../lib/drops";
 import { parseProjectFile, serializeProject } from "../lib/projectFile";
 import { findMatches } from "../lib/search";
@@ -30,6 +30,8 @@ import {
 } from "../stores/documentStore";
 import { useProjectStore } from "../stores/projectStore";
 import { useSearchStore } from "../stores/searchStore";
+import { useClipboardStore } from "../stores/clipboardStore";
+import type { TreeSelection } from "../stores/clipboardStore";
 import { useConfirmStore } from "../stores/confirmStore";
 import { useToastStore } from "../stores/toastStore";
 import { useUiStore } from "../stores/uiStore";
@@ -48,6 +50,14 @@ export interface AppActions {
   openDroppedFiles: (paths: string[]) => Promise<void>;
   renamePath: (path: string, newName: string, isFolder: boolean) => Promise<void>;
   trashPath: (path: string, isFolder: boolean) => Promise<void>;
+  copyPath: (entry: TreeSelection) => void;
+  cutPath: (entry: TreeSelection) => void;
+  pasteInto: (targetDir: string) => Promise<void>;
+  moveEntryTo: (
+    entry: TreeSelection,
+    targetDir: string,
+    asCopy: boolean,
+  ) => Promise<void>;
   createFile: (parentPath: string, name: string) => Promise<void>;
   createFolder: (parentPath: string, name: string) => Promise<void>;
   exportC4File: (path: string) => Promise<void>;
@@ -598,6 +608,73 @@ export function useAppActions(): AppActions {
       }
     }
 
+    function parentOf(path: string): string | null {
+      const index = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+      return index > 0 ? path.slice(0, index) : null;
+    }
+
+    /**
+     * Runs one copy/move, asking Replace / Keep both / Cancel on a name
+     * collision (the Rust command fails with `already_exists` first).
+     */
+    async function transferEntry(
+      entry: TreeSelection,
+      targetDir: string,
+      mode: "copy" | "cut",
+    ): Promise<void> {
+      const run = (collision: EntryCollision) =>
+        mode === "copy"
+          ? fileSystem.copyEntry(entry.path, targetDir, collision)
+          : fileSystem.moveEntry(entry.path, targetDir, collision);
+
+      let result;
+      try {
+        result = await run("fail");
+      } catch (error) {
+        if (!isAppError(error) || error.code !== "already_exists") {
+          reportError(error);
+          return;
+        }
+
+        const choice = await useConfirmStore.getState().requestChoice({
+          title: "Item already exists",
+          message: `“${entry.name}” already exists in “${basename(targetDir)}”.`,
+          detail:
+            "Replace overwrites the existing item. Keep both stores the new one under a copied name.",
+          options: [
+            { value: "replace", label: "Replace", danger: true },
+            { value: "rename", label: "Keep both" },
+            { value: "cancel", label: "Cancel" },
+          ],
+        });
+
+        if (choice !== "replace" && choice !== "rename") return;
+
+        try {
+          result = await run(choice);
+        } catch (retryError) {
+          reportError(retryError);
+          return;
+        }
+      }
+
+      const finalName = basename(result.path);
+      const kept = finalName !== entry.name ? ` Kept as “${finalName}”.` : "";
+      push(
+        `${mode === "copy" ? "Copied" : "Moved"} “${entry.name}” into “${basename(targetDir)}”.${kept}`,
+        "success",
+      );
+
+      if (mode === "cut") {
+        // Open tabs must follow the entry to its new location.
+        useDocumentStore
+          .getState()
+          .renameDocumentsUnderPath(entry.path, entry.isDir, result.path);
+        useClipboardStore.getState().setClipboard(null);
+      }
+      useProjectStore.getState().bumpExplorerRevision();
+    }
+
     return {
       newProject: newProjectAction,
       openProject: openProjectAction,
@@ -774,6 +851,49 @@ export function useAppActions(): AppActions {
         } catch (error) {
           reportError(error);
         }
+      },
+
+      copyPath: (entry) => {
+        useClipboardStore.getState().setClipboard({ ...entry, mode: "copy" });
+        useClipboardStore.getState().setSelection(entry);
+        push(`Copied “${entry.name}”. Pick a folder and paste.`, "info", 4000);
+      },
+
+      cutPath: (entry) => {
+        useClipboardStore.getState().setClipboard({ ...entry, mode: "cut" });
+        useClipboardStore.getState().setSelection(entry);
+        push(
+          `Cut “${entry.name}”. Pick a folder and paste, or press Esc to cancel.`,
+          "info",
+          4000,
+        );
+      },
+
+      pasteInto: async (targetDir) => {
+        const clipboard = useClipboardStore.getState().clipboard;
+        if (!clipboard) return;
+
+        if (
+          clipboard.mode === "cut" &&
+          parentOf(clipboard.path) === targetDir
+        ) {
+          push(
+            `“${clipboard.name}” is already in “${basename(targetDir)}”.`,
+            "info",
+          );
+          return;
+        }
+
+        await transferEntry(clipboard, targetDir, clipboard.mode);
+      },
+
+      moveEntryTo: async (entry, targetDir, asCopy) => {
+        if (!asCopy && parentOf(entry.path) === targetDir) {
+          push(`“${entry.name}” is already in “${basename(targetDir)}”.`, "info");
+          return;
+        }
+
+        await transferEntry(entry, targetDir, asCopy ? "copy" : "cut");
       },
 
       createFile: async (parentPath: string, name: string) => {

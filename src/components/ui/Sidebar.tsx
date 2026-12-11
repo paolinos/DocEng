@@ -72,6 +72,10 @@ export function Sidebar({ actions }: SidebarProps) {
               onCreateFile={actions.createFile}
               onCreateFolder={actions.createFolder}
               onExportC4={actions.exportC4File}
+              onCopyPath={actions.copyPath}
+              onCutPath={actions.cutPath}
+              onPasteInto={actions.pasteInto}
+              onMoveEntry={actions.moveEntryTo}
             />
           </div>
         ) : (

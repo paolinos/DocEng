@@ -68,6 +68,8 @@ export interface AppError {
   path?: string;
 }
 
+export type EntryCollision = "fail" | "replace" | "rename";
+
 export function isAppError(error: unknown): error is AppError {
   return (
     typeof error === "object" &&
@@ -111,6 +113,27 @@ export const fileSystem = {
 
   renameEntry(path: string, newName: string): Promise<string> {
     return invoke<string>("rename_entry", { path, newName });
+  },
+
+  /**
+   * Copies/moves an entry into an existing target folder. `collision` decides
+   * what happens on a name clash: "fail" rejects with an `already_exists`
+   * error so the caller can ask the user for Replace/Keep both.
+   */
+  copyEntry(
+    source: string,
+    targetDir: string,
+    collision: EntryCollision,
+  ): Promise<PathInfo> {
+    return invoke<PathInfo>("copy_entry", { source, targetDir, collision });
+  },
+
+  moveEntry(
+    source: string,
+    targetDir: string,
+    collision: EntryCollision,
+  ): Promise<PathInfo> {
+    return invoke<PathInfo>("move_entry", { source, targetDir, collision });
   },
 
   trashEntry(path: string): Promise<void> {

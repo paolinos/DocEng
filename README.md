@@ -16,7 +16,8 @@ Phases 0–2 are complete, with a basic Markdown preview from Phase 3:
 - [x] In-app menu bar: Project, File, View, Help
 - [x] Keyboard shortcuts (`Ctrl/Cmd+B`, `Ctrl/Cmd+F`, `Ctrl/Cmd+Shift+F`,
       `Ctrl/Cmd+N`, `Ctrl/Cmd+Alt+N`, `Ctrl/Cmd+O`, `Ctrl/Cmd+S`,
-      `Ctrl/Cmd+Shift+S`, `Ctrl/Cmd+W`, `Ctrl/Cmd+Tab`, `Ctrl/Cmd+1/2/3`)
+      `Ctrl/Cmd+Shift+S`, `Ctrl/Cmd+W`, `Ctrl/Cmd+Tab`, `Ctrl/Cmd+1/2/3`,
+      `Ctrl/Cmd+C/X/V` in the explorer)
 - [x] Find text in the active document with match navigation
 - [x] Find in Project across every saved file in the workspace
 - [x] IDE-style syntax highlighting for Markdown, fenced code blocks, and common
@@ -27,6 +28,8 @@ Phases 0–2 are complete, with a basic Markdown preview from Phase 3:
 - [x] Rust unit tests for the filesystem, path-policy, and session layers
 - [x] Native folder/file pickers with project-root authorization
 - [x] Lazy explorer tree backed by `list_directory`
+- [x] Copy / cut / paste and drag-to-move files and folders inside the explorer,
+      with Replace / Keep both / Cancel on name collisions
 - [x] Multiple documents in a scrollable tab strip
 - [x] Open/read text files into the editor with per-tab dirty tracking
 - [x] Save with `Ctrl/Cmd+S`, mtime conflict detection, and reload recovery
@@ -63,6 +66,29 @@ or prompts about edits. Save (`Ctrl/Cmd+S`) applies to the active tab, and
 `Ctrl/Cmd+W` closes it after a per-tab discard prompt when it is dirty.
 `Ctrl/Cmd+Tab` and `Ctrl/Cmd+Shift+Tab` cycle tabs. Changing projects or
 creating a new one prompts once for all dirty tabs.
+
+Right-clicking a tab opens a menu with **Pin tab**, **Close**, and **Close
+others**. Pinned tabs sort to the front of the tab strip; Close others and
+Close All Tabs skip pinned tabs and tabs with unsaved changes instead of
+discarding them. Pin state is restored with the session.
+
+## Explorer file operations
+
+Click a file or folder to select it, then use `Ctrl/Cmd+C` (copy),
+`Ctrl/Cmd+X` (cut), and `Ctrl/Cmd+V` (paste into the selected folder). The same
+actions are in the row's right-click menu, and `Esc` clears the clipboard and
+selection. The explorer stays active until you click or type inside the editor,
+so opening a file (which moves the caret into the editor) does not break the
+click-file → `Ctrl/Cmd+C` → click-folder → `Ctrl/Cmd+V` flow. Once you work in
+the editor, those keys are text operations again; paste is never intercepted
+while typing in any text field.
+
+Files and folders can also be dragged inside the tree: dropping on a folder
+(or a file, to use its parent folder) moves the item — hold `Alt`/`Ctrl` while
+dropping to copy instead. Copies and moves never leave the authorized project
+roots. When the destination already has an item with the same name, a dialog
+offers Replace, Keep both (`name copy.md`), or Cancel. Moved files keep their
+open tabs attached to the new path.
 
 The project (including an unsaved implicit project), open tabs, tab order,
 active tab, and unsaved buffers are restored on launch. State is stored in a

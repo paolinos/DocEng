@@ -1,5 +1,5 @@
 use crate::error::{AppError, AppResult, SearchHit, SearchInProjectResponse};
-use crate::path_policy::PathPolicy;
+use crate::path_policy::{Collision, PathPolicy};
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use serde::Serialize;
 use std::collections::HashSet;
@@ -139,6 +139,39 @@ pub fn rename_entry(
 #[tauri::command]
 pub fn trash_entry(path: String, policy: State<'_, PathPolicy>) -> AppResult<()> {
     policy.trash_entry(Path::new(&path))
+}
+
+/// Copies an entry into a target folder. Async because recursive copies of
+/// large folders must not block the main thread.
+#[tauri::command(async)]
+pub fn copy_entry(
+    source: String,
+    target_dir: String,
+    collision: String,
+    policy: State<'_, PathPolicy>,
+) -> AppResult<PathInfo> {
+    let destination = policy.copy_entry(
+        Path::new(&source),
+        Path::new(&target_dir),
+        Collision::parse(&collision),
+    )?;
+    stat_path_impl(&destination)
+}
+
+/// Moves an entry into a target folder, keeping project roots in sync.
+#[tauri::command(async)]
+pub fn move_entry(
+    source: String,
+    target_dir: String,
+    collision: String,
+    policy: State<'_, PathPolicy>,
+) -> AppResult<PathInfo> {
+    let destination = policy.move_entry(
+        Path::new(&source),
+        Path::new(&target_dir),
+        Collision::parse(&collision),
+    )?;
+    stat_path_impl(&destination)
 }
 
 #[tauri::command]
