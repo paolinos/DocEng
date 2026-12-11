@@ -1,7 +1,11 @@
 import {
   cellAlignments,
+  INLINE_PATTERN_SOURCE,
   isDelimiterRow,
+  parseAutolink,
+  parseLinkToken,
   parseTableBlock,
+  resolveRelativePath,
   splitRow,
 } from "../lib/markdown";
 
@@ -113,5 +117,150 @@ describe("parseTableBlock", () => {
     expect(parseTableBlock(["| a |", "|---|---|"], 0)).toBeNull();
     expect(parseTableBlock(["| a | b |"], 0)).toBeNull();
     expect(parseTableBlock(["---"], 0)).toBeNull();
+  });
+});
+
+function firstToken(text: string): string | null {
+  const match = new RegExp(INLINE_PATTERN_SOURCE, "g").exec(text);
+  return match ? match[0] : null;
+}
+
+function allTokens(text: string): string[] {
+  const pattern = new RegExp(INLINE_PATTERN_SOURCE, "g");
+  const tokens: string[] = [];
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(text)) !== null) tokens.push(match[0]);
+  return tokens;
+}
+
+describe("parseLinkToken", () => {
+  it("parses links with double-quoted titles", () => {
+    expect(parseLinkToken('[Link](https://example.com "Tooltip")')).toEqual({
+      kind: "link",
+      label: "Link",
+      href: "https://example.com",
+      title: "Tooltip",
+    });
+  });
+
+  it("accepts single-quoted and parenthesized titles", () => {
+    expect(parseLinkToken("[a](https://x.tld 'One')")?.title).toBe("One");
+    expect(parseLinkToken("[a](https://x.tld (Two))")?.title).toBe("Two");
+    expect(parseLinkToken("[a](https://x.tld)")?.title).toBeNull();
+  });
+
+  it("parses images, including empty alt text", () => {
+    expect(parseLinkToken("![Alt text](image.png)")).toEqual({
+      kind: "image",
+      label: "Alt text",
+      href: "image.png",
+      title: null,
+    });
+    expect(parseLinkToken("![](img/a.png)")?.label).toBe("");
+  });
+
+  it("supports angle-bracket destinations with spaces", () => {
+    const token = parseLinkToken('![logo](<assets/my logo.png> "T")');
+    expect(token).toEqual({
+      kind: "image",
+      label: "logo",
+      href: "assets/my logo.png",
+      title: "T",
+    });
+  });
+
+  it("rejects malformed tokens so callers render them literally", () => {
+    expect(parseLinkToken("[a]()")).toBeNull();
+    expect(parseLinkToken("[a]( )")).toBeNull();
+    expect(parseLinkToken("[not a link")).toBeNull();
+    expect(parseLinkToken("a](b)")).toBeNull();
+  });
+});
+
+describe("parseAutolink", () => {
+  it("parses URL, mailto, and bare-email autolinks", () => {
+    expect(parseAutolink("<https://autolink.example.com>")).toBe(
+      "https://autolink.example.com",
+    );
+    expect(parseAutolink("<http://a.b/c?d=e>")).toBe("http://a.b/c?d=e");
+    expect(parseAutolink("<mailto:hi@example.com>")).toBe("mailto:hi@example.com");
+    expect(parseAutolink("<user@example.com>")).toBe("mailto:user@example.com");
+  });
+
+  it("rejects unsafe or malformed targets", () => {
+    expect(parseAutolink("<javascript:alert(1)>")).toBeNull();
+    expect(parseAutolink("<div>")).toBeNull();
+    expect(parseAutolink("<a b>")).toBeNull();
+    expect(parseAutolink("bare")).toBeNull();
+  });
+});
+
+describe("resolveRelativePath", () => {
+  const doc = "/workspace/docs/guide.md";
+
+  it("resolves against the document folder", () => {
+    expect(resolveRelativePath(doc, "image.png")).toBe(
+      "/workspace/docs/image.png",
+    );
+    expect(resolveRelativePath(doc, "./img/x.png")).toBe(
+      "/workspace/docs/img/x.png",
+    );
+    expect(resolveRelativePath(doc, "../shared/logo.png")).toBe(
+      "/workspace/shared/logo.png",
+    );
+  });
+
+  it("percent-decodes and strips fragments/queries", () => {
+    expect(resolveRelativePath(doc, "docs%20files/a b.png")).toBe(
+      "/workspace/docs/docs files/a b.png",
+    );
+    expect(resolveRelativePath(doc, "sub/page.md#section")).toBe(
+      "/workspace/docs/sub/page.md",
+    );
+    expect(resolveRelativePath(doc, "image.png?v=2")).toBe(
+      "/workspace/docs/image.png",
+    );
+  });
+
+  it("returns null for targets it must not touch", () => {
+    expect(resolveRelativePath(doc, "https://cdn.example.com/a.png")).toBeNull();
+    expect(resolveRelativePath(doc, "mailto:a@b.c")).toBeNull();
+    expect(resolveRelativePath(doc, "/abs/x.png")).toBeNull();
+    expect(resolveRelativePath(doc, "#section")).toBeNull();
+    expect(resolveRelativePath(doc, "  ")).toBeNull();
+  });
+
+  it("handles Windows paths", () => {
+    expect(
+      resolveRelativePath("C:\\project\\docs\\a.md", "..\\img\\x.png"),
+    ).toBe("C:\\project\\img\\x.png");
+  });
+});
+
+describe("INLINE_PATTERN_SOURCE", () => {
+  it("keeps link/image/title tokens whole so the parsers can run", () => {
+    expect(firstToken('see [Link](https://example.com "Tooltip") now')).toBe(
+      '[Link](https://example.com "Tooltip")',
+    );
+    expect(firstToken("pic ![Alt text](image.png) end")).toBe(
+      "![Alt text](image.png)",
+    );
+    expect(firstToken("mail <https://autolink.example.com> ok")).toBe(
+      "<https://autolink.example.com>",
+    );
+  });
+
+  it("matches the same tokens the parsers accept", () => {
+    const token = firstToken('![a b](<c d.png> "T")');
+    expect(token).not.toBeNull();
+    expect(parseLinkToken(token!)).not.toBeNull();
+  });
+
+  it("does not let emphasis inside destinations split a token", () => {
+    expect(allTokens("mix **b** ![a_1](img/x_1.png \"t\") _i_ done")).toEqual([
+      "**b**",
+      "![a_1](img/x_1.png \"t\")",
+      "_i_",
+    ]);
   });
 });

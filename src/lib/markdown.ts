@@ -100,3 +100,128 @@ function normalizeWidth(cells: string[], width: number): string[] {
   }
   return cells.slice(0, width);
 }
+
+/**
+ * Token grammar for `renderInline` in MarkdownPreview. Branch order matters:
+ * images before links (the `!` form also matches the bare link branch) and
+ * autolinks last. Kept here so the parsers below and the renderer always
+ * agree on what a token looks like.
+ *
+ * Known limitations (render literally, like before): nested brackets in link
+ * text, and unbalanced parentheses inside a destination that is not wrapped
+ * in `<...>`.
+ */
+export const INLINE_PATTERN_SOURCE =
+  "(" +
+  [
+    "`[^`\\n]+`",
+    "\\*\\*[^*\\n]+\\*\\*",
+    "__[^_\\n]+__",
+    "\\*[^*\\n]+\\*",
+    "_[^_\\n]+_",
+    "~~[^~\\n]+~~",
+    "!\\[[^\\]\\n]*\\]\\(\\s*(?:<[^>\\n]*>|[^)\\n\\s]+)(?:\\s+(?:\"[^\"\\n]*\"|'[^'\\n]*'|\\([^)\\n]*\\)))?\\s*\\)",
+    "\\[[^\\]\\n]+\\]\\(\\s*(?:<[^>\\n]*>|[^)\\n\\s]+)(?:\\s+(?:\"[^\"\\n]*\"|'[^'\\n]*'|\\([^)\\n]*\\)))?\\s*\\)",
+    "<(?:https?|mailto):[^<>\\n\\s]+>",
+    "<[^<>\\n\\s@.]+@[^<>\\n\\s@]+\\.[^<>\\n\\s@]+>",
+  ].join("|") +
+  ")";
+
+export interface InlineLinkToken {
+  kind: "link" | "image";
+  /** Link text, or the alt text for images. */
+  label: string;
+  href: string;
+  title: string | null;
+}
+
+const LINK_TOKEN =
+  /^(!?)\[([^\]\n]*)\]\(\s*(?:<([^>\n]*)>|([^)\n\s]+))(?:\s+(?:"([^"\n]*)"|'([^'\n]*)'|\(([^)\n]*)\)))?\s*\)$/;
+
+/**
+ * Parses a complete `[text](dest "title")` or `![alt](src "title")` token,
+ * including `<angle bracket>` destinations (which may contain spaces) and the
+ * three quoted title forms. Returns null when the token does not match, so
+ * callers fall back to rendering the literal text.
+ */
+export function parseLinkToken(token: string): InlineLinkToken | null {
+  const match = LINK_TOKEN.exec(token);
+  if (!match) return null;
+
+  const [, marker, label, angleHref, plainHref, dq, sq, parenTitle] = match;
+  const href = angleHref ?? plainHref;
+  if (href === undefined || href.trim() === "") return null;
+
+  return {
+    kind: marker === "!" ? "image" : "link",
+    label,
+    href: href.trim(),
+    title: dq ?? sq ?? parenTitle ?? null,
+  };
+}
+
+const AUTOLINK =
+  /^<(?:(https?|mailto):([^<>\n\s]+)|([^<>\n\s@]+@[^<>\n\s@]+\.[^<>\n\s@]+))>$/;
+
+/**
+ * Parses a GFM autolink (`<https://…>`, `<mailto:…>`, or a bare email) and
+ * returns the href, or null for anything else (including unsafe schemes such
+ * as `<javascript:…>`).
+ */
+export function parseAutolink(token: string): string | null {
+  const match = AUTOLINK.exec(token);
+  if (!match) return null;
+
+  if (match[3] !== undefined) return `mailto:${match[3]}`;
+  return `${match[1]}:${match[2]}`;
+}
+
+function decodeHref(href: string): string {
+  try {
+    return decodeURIComponent(href);
+  } catch {
+    return href;
+  }
+}
+
+function parentDir(path: string): string {
+  const normalized = path.replace(/\\/g, "/");
+  const index = normalized.lastIndexOf("/");
+  if (index < 0) return "";
+  return path.slice(0, index);
+}
+
+/**
+ * Resolves a relative link/image target against the folder of `docPath`.
+ * Percent-decodes the target and strips any `#fragment`/`?query` suffix.
+ * Returns null when the target is not a relative path (has a scheme or is
+ * absolute), so callers keep their own handling for those.
+ */
+export function resolveRelativePath(
+  docPath: string,
+  target: string,
+): string | null {
+  const cleaned = decodeHref(target.trim().split(/[?#]/, 1)[0]);
+  if (cleaned === "") return null;
+  // A scheme (https:, mailto:) or a Windows drive letter (`C:`).
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(cleaned)) return null;
+  if (cleaned.startsWith("/") || cleaned.startsWith("\\")) return null;
+
+  const dir = parentDir(docPath);
+  const sep = dir.includes("\\") ? "\\" : "/";
+  const combined = `${dir.replace(/\\/g, "/")}/${cleaned.replace(/\\/g, "/")}`;
+  const absolute = combined.startsWith("/");
+
+  const stack: string[] = [];
+  for (const part of combined.split("/")) {
+    if (part === "" || part === ".") continue;
+    if (part === "..") {
+      stack.pop();
+      continue;
+    }
+    stack.push(part);
+  }
+
+  if (stack.length === 0) return null;
+  return (absolute ? sep : "") + stack.join(sep);
+}

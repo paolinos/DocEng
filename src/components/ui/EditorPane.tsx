@@ -309,7 +309,11 @@ export function EditorPane({ actions }: EditorPaneProps) {
                 {viewMode !== "edit" ? (
                   <div className="editor__preview" aria-label="Preview">
                     {doc.kind === "markdown" ? (
-                      <MarkdownPreview source={doc.content} />
+                      <MarkdownPreview
+                        source={doc.content}
+                        path={doc.path}
+                        onOpenFile={(resolved) => void actions.openFile(resolved)}
+                      />
                     ) : isApiSpec ? (
                       <ApiSpecPreview source={doc.content} name={doc.name} />
                     ) : doc.kind === "likec4" ? (

@@ -1471,6 +1471,38 @@ body.is-resizing .resize-handle::after {
   text-decoration: underline;
 }
 
+.markdown-preview__img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+}
+
+.markdown-preview__img--missing,
+.markdown-preview__img--loading {
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.markdown-preview__img--missing {
+  text-decoration: line-through;
+  text-decoration-color: var(--border-strong);
+  text-decoration-thickness: 1px;
+}
+
+.markdown-preview__file-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.markdown-preview__file-link:hover {
+  text-decoration: underline;
+}
+
 .markdown-preview code {
   padding: 1px 4px;
   border: 1px solid var(--border);
