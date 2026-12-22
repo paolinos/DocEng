@@ -364,6 +364,12 @@ export function FileTree({
     active: boolean;
   } | null>(null);
   const dragJustEndedRef = useRef(false);
+  // The removal half of the listeners added by the current drag, kept as a
+  // ref so cleanup always detaches the exact functions that were attached,
+  // even after re-renders created newer copies of them.
+  const dragDetachRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => () => dragDetachRef.current?.(), []);
 
   function dropTargetAt(clientX: number, clientY: number): string | null {
     const element = document.elementFromPoint(clientX, clientY);
@@ -397,9 +403,8 @@ export function FileTree({
   }
 
   function cleanupPointerDrag() {
-    window.removeEventListener("pointermove", onWindowPointerMove);
-    window.removeEventListener("pointerup", onWindowPointerUp);
-    window.removeEventListener("pointercancel", onPointerCancel);
+    dragDetachRef.current?.();
+    dragDetachRef.current = null;
   }
 
   function onPointerCancel() {
@@ -439,15 +444,34 @@ export function FileTree({
     },
     onRowPointerDown: (event, entry) => {
       if (event.button !== 0) return;
+      // A second press while a drag is pending must not stack a second set
+      // of window listeners; detach the previous one first.
+      cleanupPointerDrag();
       dragRef.current = {
         entry,
         originX: event.clientX,
         originY: event.clientY,
         active: false,
       };
-      window.addEventListener("pointermove", onWindowPointerMove);
-      window.addEventListener("pointerup", onWindowPointerUp);
-      window.addEventListener("pointercancel", onPointerCancel);
+      const move = onWindowPointerMove;
+      const up = onWindowPointerUp;
+      const cancel = onPointerCancel;
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", up);
+      window.addEventListener("pointercancel", cancel);
+      dragDetachRef.current = () => {
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", up);
+        window.removeEventListener("pointercancel", cancel);
+      };
+      // Keep receiving pointer events while the cursor leaves the window, so
+      // fast or outward drags cannot strand the drag in an active state.
+      try {
+        event.currentTarget.setPointerCapture(event.pointerId);
+      } catch {
+        // Capture is best-effort; the window listeners still cover releases
+        // inside the viewport.
+      }
     },
     onRowKeyDown: (event, entry) => {
       if (event.key === "Escape") {

@@ -1,10 +1,13 @@
 import {
+  dropPointCandidates,
   dropZoneForElement,
   isNotAFileError,
   planEditorDrop,
   planExplorerDrop,
+  resolveDropZone,
+  zoneFromBounds,
 } from "../lib/drops";
-import type { FileAuthorizer } from "../lib/drops";
+import type { DropBounds, DropPoint, FileAuthorizer } from "../lib/drops";
 
 /**
  * Fake `authorizeNewFile`: `files` maps raw paths to canonical paths (default
@@ -58,6 +61,119 @@ describe("dropZoneForElement", () => {
     expect(
       dropZoneForElement(elementMatching([".sidebar", ".editor"])),
     ).toBe("sidebar");
+  });
+});
+
+const TEST_BOUNDS: DropBounds = {
+  sidebarLeft: 0,
+  sidebarRight: 360,
+  editorLeft: 368,
+  editorRight: 1200,
+  bodyTop: 40,
+  bodyBottom: 780,
+};
+
+describe("zoneFromBounds", () => {
+  it("picks the panel by x inside the body band", () => {
+    expect(zoneFromBounds({ x: 100, y: 400 }, TEST_BOUNDS)).toBe("sidebar");
+    expect(zoneFromBounds({ x: 700, y: 400 }, TEST_BOUNDS)).toBe("editor");
+  });
+
+  it("leaves the resize-handle gap unrouted", () => {
+    expect(zoneFromBounds({ x: 364, y: 400 }, TEST_BOUNDS)).toBeNull();
+  });
+
+  it("tolerates positions slightly outside the vertical band", () => {
+    expect(zoneFromBounds({ x: 100, y: TEST_BOUNDS.bodyTop - 30 }, TEST_BOUNDS)).toBe(
+      "sidebar",
+    );
+    expect(zoneFromBounds({ x: 100, y: TEST_BOUNDS.bodyTop - 100 }, TEST_BOUNDS)).toBeNull();
+    expect(zoneFromBounds({ x: 700, y: -460 }, TEST_BOUNDS)).toBeNull();
+  });
+
+  it("collapses to an editor-only window when the sidebar is hidden", () => {
+    const collapsed: DropBounds = {
+      ...TEST_BOUNDS,
+      sidebarLeft: 0,
+      sidebarRight: 0,
+      editorLeft: 0,
+    };
+    expect(zoneFromBounds({ x: 0, y: 400 }, collapsed)).toBe("sidebar");
+    expect(zoneFromBounds({ x: 4, y: 400 }, collapsed)).toBe("editor");
+  });
+});
+
+describe("dropPointCandidates", () => {
+  it("uses the raw position when there is no display scaling", () => {
+    expect(dropPointCandidates({ x: 10, y: 20 }, 1)).toEqual([{ x: 10, y: 20 }]);
+    expect(dropPointCandidates({ x: 10, y: 20 }, 0.9)).toEqual([{ x: 10, y: 20 }]);
+  });
+
+  it("tries the raw position first, then the divided one", () => {
+    expect(dropPointCandidates({ x: 100, y: 200 }, 2)).toEqual([
+      { x: 100, y: 200 },
+      { x: 50, y: 100 },
+    ]);
+  });
+});
+
+describe("resolveDropZone", () => {
+  const hitByCssPoint =
+    (viewport = { width: 1200, height: 800 }) =>
+    (point: DropPoint) => {
+      if (
+        point.x < 0 ||
+        point.y < 0 ||
+        point.x > viewport.width ||
+        point.y > viewport.height
+      ) {
+        return null;
+      }
+      return elementMatching(point.x <= 360 ? [".sidebar"] : [".editor"]);
+    };
+
+  it("trusts the raw position when it already is in CSS pixels (macOS)", () => {
+    // On Retina displays the divided candidate would misroute this drop to
+    // the sidebar (350 <= 360); raw-first keeps it on the editor.
+    const zone = resolveDropZone(
+      dropPointCandidates({ x: 700, y: 400 }, 2),
+      hitByCssPoint(),
+      TEST_BOUNDS,
+    );
+    expect(zone).toBe("editor");
+  });
+
+  it("falls back to the divided position for physical payloads", () => {
+    const zone = resolveDropZone(
+      dropPointCandidates({ x: 1400, y: 900 }, 2),
+      hitByCssPoint(),
+      TEST_BOUNDS,
+    );
+    expect(zone).toBe("editor");
+  });
+
+  it("routes by bounds when every hit misses the viewport", () => {
+    const noHits = () => null;
+    expect(
+      resolveDropZone([{ x: 1300, y: 850 }, { x: 650, y: 425 }], noHits, TEST_BOUNDS),
+    ).toBe("editor");
+    expect(
+      resolveDropZone([{ x: 200, y: -460 }, { x: 100, y: -230 }], noHits, TEST_BOUNDS),
+    ).toBeNull();
+  });
+
+  it("respects a real element hit outside the panels (dialogs, chrome)", () => {
+    // The raw point lands on the menu bar: an element exists but belongs to
+    // no panel, so the drop is ignored even though bounds would match.
+    const hitsChrome = (point: DropPoint) =>
+      point.y < TEST_BOUNDS.bodyTop ? elementMatching([]) : elementMatching([".editor"]);
+    expect(
+      resolveDropZone([{ x: 600, y: 20 }, { x: 300, y: 10 }], hitsChrome, TEST_BOUNDS),
+    ).toBeNull();
+  });
+
+  it("ignores an empty candidate list", () => {
+    expect(resolveDropZone([], () => null, TEST_BOUNDS)).toBeNull();
   });
 });
 

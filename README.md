@@ -30,6 +30,8 @@ Phases 0–2 are complete, with a basic Markdown preview from Phase 3:
 - [x] Lazy explorer tree backed by `list_directory`
 - [x] Copy / cut / paste and drag-to-move files and folders inside the explorer,
       with Replace / Keep both / Cancel on name collisions
+- [x] Native OS drag & drop: drop files from the file manager onto the explorer
+      (add to project + open) or onto the editor (open without adding)
 - [x] Multiple documents in a scrollable tab strip
 - [x] Open/read text files into the editor with per-tab dirty tracking
 - [x] Save with `Ctrl/Cmd+S`, mtime conflict detection, and reload recovery
@@ -89,6 +91,17 @@ dropping to copy instead. Copies and moves never leave the authorized project
 roots. When the destination already has an item with the same name, a dialog
 offers Replace, Keep both (`name copy.md`), or Cancel. Moved files keep their
 open tabs attached to the new path.
+
+Files can also be dragged in from the system file manager (native OS drag &
+drop): dropping onto the Explorer panel adds them to the project as roots —
+files are opened in the editor too, folders expand into the tree, and items
+already in the workspace are reported without being re-added — while dropping
+onto the editor opens the files without touching the project (folders are
+ignored there). Drops on the menu bar, status bar, or an open dialog are
+ignored. The panel under the cursor is resolved from the native drop event's
+position, so the routing tolerates the coordinate inaccuracies the webview
+runtimes report per platform (macOS title-bar offsets, display scaling,
+docked DevTools) instead of trusting one exact pixel.
 
 The project (including an unsaved implicit project), open tabs, tab order,
 active tab, and unsaved buffers are restored on launch. State is stored in a
