@@ -158,7 +158,6 @@ export function ApiSpecPreview({ source, name }: ApiSpecPreviewProps) {
             spec={parsed.spec}
             deepLinking
             docExpansion="list"
-            supportedSubmitMethods={[]}
             {...({ validatorUrl: null } as object)}
           />
         </Suspense>
