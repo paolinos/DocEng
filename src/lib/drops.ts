@@ -159,6 +159,74 @@ export function resolveDropZone(
 }
 
 /**
+ * Structural shape of the `@tauri-apps/api` webview drag-drop payload, kept
+ * local so the router can run in the node jest environment without the
+ * Tauri dependency.
+ */
+export type NativeDropPayload =
+  | { type: "enter"; position: DropPoint; paths: string[] }
+  | { type: "over"; position: DropPoint }
+  | { type: "drop"; position: DropPoint; paths: string[] }
+  | { type: "leave" };
+
+export interface DropRouterDeps {
+  /** Maps a raw payload position to the panel under it, or null. */
+  zoneAt: (position: DropPoint) => FileDropZone;
+  setDropZone: (zone: FileDropZone) => void;
+  addDroppedPaths: (paths: string[]) => void;
+  openDroppedFiles: (paths: string[]) => void;
+  /** Notified when a real file drop resolves to no panel (for diagnostics). */
+  onIgnoredDrop?: (info: { position: DropPoint; files: number }) => void;
+}
+
+/**
+ * Builds the stateful handler that turns native drag payloads into panel
+ * routing. The drop position itself is the least reliable one (some
+ * platforms replay the last known over position), so the zone resolved
+ * during `enter`/`over` is remembered and used as the drop's fallback; a
+ * `leave` clears that memory so a cancelled drag can never route a later
+ * event. All side effects arrive through `deps`, which keeps this pure
+ * enough to test the full event sequence without React, Tauri, or a DOM.
+ */
+export function createDropRouter(
+  deps: DropRouterDeps,
+): (payload: NativeDropPayload) => void {
+  let lastZone: FileDropZone = null;
+
+  return (payload) => {
+    if (payload.type === "leave") {
+      lastZone = null;
+      deps.setDropZone(null);
+      return;
+    }
+
+    const zone = deps.zoneAt(payload.position);
+
+    if (payload.type === "enter" || payload.type === "over") {
+      lastZone = zone;
+      deps.setDropZone(zone);
+      return;
+    }
+
+    deps.setDropZone(null);
+
+    const target = zone ?? lastZone;
+    lastZone = null;
+
+    if (target === "sidebar") {
+      deps.addDroppedPaths(payload.paths);
+    } else if (target === "editor") {
+      deps.openDroppedFiles(payload.paths);
+    } else if (payload.paths.length > 0) {
+      deps.onIgnoredDrop?.({
+        position: payload.position,
+        files: payload.paths.length,
+      });
+    }
+  };
+}
+
+/**
  * Plans an Explorer-panel drop: every path is probed with `authorize`, files
  * become roots (and open as tabs), folders become folder roots, and paths
  * that duplicate the workspace (or the same batch twice) are collected for
