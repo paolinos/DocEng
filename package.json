@@ -24,6 +24,7 @@
     "@likec4/language-services": "^1.61.1",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-dialog": "^2.9.0",
+    "@tauri-apps/plugin-http": "^2.10.0",
     "@tauri-apps/plugin-opener": "^2.7.3",
     "@types/jest": "^30.0.0",
     "events": "^3.3.0",

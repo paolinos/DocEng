@@ -38,6 +38,8 @@ Phases 0–2 are complete, with a basic Markdown preview from Phase 3:
 - [x] Untitled documents (`Ctrl/Cmd+Alt+N`) that use a native save dialog for
       their first save
 - [x] Basic Markdown preview (headings, lists, quotes, code, inline styles)
+- [x] OpenAPI/Swagger and AsyncAPI YAML preview in the editor, with Swagger UI
+      "Try it out" endpoint testing
 - [x] Real project YAML save, save as, and reopen
 - [x] Optional projects: start with a folder or file and save the project later
 - [x] SQLite session restore for the project, open tabs, tab order, active tab,
@@ -121,6 +123,18 @@ read, the app starts with an empty session and keeps the unreadable file as
 Session content is also written on every tab or project change and about half a
 second after the last edit. Closing the window flushes any pending write before
 the window is destroyed.
+
+## OpenAPI and AsyncAPI preview
+
+YAML files whose first key is `openapi:` or `asyncapi:` render in the preview:
+Swagger UI for OpenAPI documents (with **Try it out** endpoint testing enabled)
+and `@asyncapi/react-component` for AsyncAPI documents (a viewer; it offers no
+request testing). In the desktop app the Swagger requests run in the Rust
+backend through `tauri-plugin-http`, so the webview's CORS restrictions do not
+apply — any `http`/`https` origin listed in the document's `servers` is
+reachable as-is. Two caveats: cookie-based sessions may not persist between
+requests, and in a plain browser (`vite dev` without Tauri) requests fall back
+to the browser's `fetch` with CORS enforced again.
 
 ## Syntax highlighting
 

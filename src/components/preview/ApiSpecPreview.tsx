@@ -6,6 +6,7 @@ import "swagger-ui-react/swagger-ui.css";
 import "@asyncapi/react-component/styles/default.css";
 import "../../styles/swagger-preview.css";
 import { apiSpecKind } from "../../lib/apiSpec";
+import { swaggerProxyFetch } from "../../lib/swaggerProxy";
 
 type AsyncApiRenderer = React.ComponentType<{ schema: Record<string, unknown> }>;
 
@@ -158,6 +159,7 @@ export function ApiSpecPreview({ source, name }: ApiSpecPreviewProps) {
             spec={parsed.spec}
             deepLinking
             docExpansion="list"
+            {...({ fn: { fetch: swaggerProxyFetch } } as object)}
             {...({ validatorUrl: null } as object)}
           />
         </Suspense>
